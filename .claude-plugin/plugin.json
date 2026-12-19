@@ -1,0 +1,6 @@
+{
+  "name": "agent-tracker",
+  "version": "0.1.0",
+  "description": "Live pane of what Claude is doing: tool calls, subagents and tokens per agent",
+  "types": "./types/index.d.ts"
+}
