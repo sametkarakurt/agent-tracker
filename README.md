@@ -3,6 +3,7 @@
 Claude Code için canlı bir **Agents** paneli: Claude bir iş yaparken arka planda ne olduğunu, Sentry'nin AI izleme ekranına benzer şekilde gösterir.
 
 - **Genel bakış:** proje, iz / LLM çağrısı / tool çağrısı / hata / token sayıları, tahmini maliyet, şu an çalışan ajanlar ve o an yaptıkları adım, zamana göre LLM çağrısı ve token grafikleri.
+- **Graf:** her iş (istek) bir node grafiği: kök node ana oturum, her subagent kendisini çağıran ajanın node'una bağlanır. Node'un içinde kendi harcadığı token yazar, boyutu token'la büyür; altında tool sayısı ve alt ajanlarıyla toplamı (Σ). Çalışan node sarı ve nabız atar, hatalı olan kırmızıdır. Bir node'a tıklayınca o ajanın span'i açılır. Terminalde aynı graf ağaç metni olarak çizilir.
 - **İzler:** her istek bir iz (trace). Tıklayınca span şelalesi açılır: `invoke_agent` (ana oturum ve subagent'lar), `chat` (her model isteği, token'larıyla) ve `execute_tool` (her tool çağrısı) iç içe, süreleri ve zaman çubuklarıyla.
 - **Span detayı:** Input, Output ve Attributes (model, token, cache, başlangıç); "Ajanın konuşmasını aç" ile o ajanın konuşmasına geçiş.
 - **Modeller / Tool'lar:** model ve tool başına çağrı sayısı, token, ortalama ve en uzun süre, hata oranı.

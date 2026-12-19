@@ -23,6 +23,7 @@ import {
   tokensOf,
   withSpan,
 } from './state'
+import { agentGraph, graphSvg, graphText } from './graph'
 
 const traces = atom({ plugin: 'agent-tracker', key: 'traces' } as const, [] as Trace[], {
   shape: 'traces-1',
@@ -47,6 +48,7 @@ const TITLE = 'Agents'
 
 const TABS: [Tab, string][] = [
   ['overview', 'Genel bakış'],
+  ['graph', 'Graf'],
   ['traces', 'İzler'],
   ['models', 'Modeller'],
   ['tools', 'Tool’lar'],
@@ -409,8 +411,8 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
     const { Box, Text, Button } = els
-    const Svg = 'Svg' in els ? els.Svg : undefined
     const isTerminal = e.surface === 'terminal'
+    const Svg = !isTerminal && 'Svg' in els ? els.Svg : undefined
 
     const list = await read($, traces)
     const v = await read($, view)
@@ -527,6 +529,64 @@ export const register: Register = on => {
       )
     }
 
+    /** The trace's agents as nodes: a drawing, then a row a node that opens its run. */
+    const graphOf = (t: Trace, onPick: (runId: string) => unknown) => {
+      const nodes = agentGraph(t)
+      if (nodes.length === 0) {
+        return <Text dimColor>Bu izde ajan yok.</Text>
+      }
+      const total = nodes.reduce((n, a) => n + a.tokens, 0)
+      const top = Math.max(1, ...nodes.map(a => a.tokens))
+
+      return (
+        <Box flexDirection="column" gap="sm">
+          <Box flexDirection="column" borderStyle="round" paddingX={1} gap="xs">
+            {Svg ? (
+              <Svg
+                source={graphSvg(nodes)}
+                alt={graphText(nodes)}
+                isInteractive
+              />
+            ) : (
+              <Box mono flexDirection="column">
+                {graphText(nodes)
+                  .split('\n')
+                  .map((line, i) => (
+                    <Text key={`g-${i}`} maxLines={1}>
+                      {line}
+                    </Text>
+                  ))}
+              </Box>
+            )}
+            <Text dimColor>
+              {nodes.length} node · {nodes.length - 1} alt ajan · toplam {fmt(total)} token
+            </Text>
+          </Box>
+          {nodes.map(a => (
+            <Button key={`node-${a.key}`} plain onPress={() => onPick(a.runId)}>
+              <Box flexDirection="column">
+                <Text maxLines={1}>
+                  {'  '.repeat(a.depth)}
+                  {a.depth > 0 ? '↳ ' : ''}
+                  <Text color={a.status === 'running' ? 'warning' : a.status === 'error' || a.status === 'denied' ? 'error' : 'suggestion'}>
+                    ●
+                  </Text>{' '}
+                  <Text bold>{a.agentId === undefined ? 'claude-code (ana)' : a.name}</Text>
+                  <Text dimColor>
+                    {' '}
+                    · {fmt(a.tokens)} token
+                    {a.total !== a.tokens ? ` · alt ajanlarla ${fmt(a.total)}` : ''} · {a.chats} istek · {a.tools} tool
+                    {a.summary && a.agentId !== undefined ? ` · ${a.summary}` : ''}
+                  </Text>
+                </Text>
+                {shareBar(Math.round((a.tokens / top) * 100), a.status === 'running' ? 'warning' : 'claude')}
+              </Box>
+            </Button>
+          ))}
+        </Box>
+      )
+    }
+
     // ── Trace: the waterfall and the chosen span ──
     const trace = v.traceId ? list.find(t => t.id === v.traceId) : undefined
     if (trace) {
@@ -539,7 +599,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" gap="sm">
           <Box flexDirection="row" gap="sm" alignItems="center">
-            <Button key="back" label="← Geri" onPress={() => go({ tab: v.tab })} />
+            <Button key="back" label="← Geri" onPress={() => go({ tab: v.tab, graphId: v.graphId ?? (v.tab === 'graph' ? trace.id : undefined) })} />
             <Text bold>İz {shortId(trace.id)}</Text>
             <Text dimColor>
               {clockOf(trace.start)} · {dur(endOf(trace) - trace.start)} · {fmt(tok)} token
@@ -549,6 +609,9 @@ export const register: Register = on => {
             <Text dimColor>İstek: </Text>
             {trace.prompt}
           </Text>
+
+          <Text bold>Ajan grafiği</Text>
+          {graphOf(trace, runId => go({ ...v, spanId: runId }))}
 
           <Text bold>AI Spans</Text>
           <Box flexDirection="column" borderStyle="round" paddingX={1}>
@@ -692,6 +755,41 @@ export const register: Register = on => {
             </Box>
           ) : (
             <Text dimColor>Ayrıntı için bir span’e tıkla.</Text>
+          )}
+        </Box>
+      )
+    }
+
+    // ── Graph: one trace's agents as nodes ──
+    if (v.tab === 'graph') {
+      const shown = (v.graphId ? list.find(t => t.id === v.graphId) : undefined) ?? currentTrace(list)
+
+      return (
+        <Box flexDirection="column" gap="sm">
+          {header}
+          {shown ? (
+            <Box flexDirection="column" gap="sm">
+              <Box flexDirection="row" gap="xs" flexWrap="wrap">
+                {list
+                  .slice(-8)
+                  .reverse()
+                  .map(t => (
+                    <Button
+                      key={`pick-${t.id}`}
+                      label={`${t.end === undefined ? '◐ ' : ''}${clockOf(t.start)} ${oneLine(t.prompt, 18)}`}
+                      variant={t.id === shown.id ? 'primary' : 'secondary'}
+                      onPress={() => go({ tab: 'graph', graphId: t.id })}
+                    />
+                  ))}
+              </Box>
+              <Text maxLines={2}>
+                <Text dimColor>İş: </Text>
+                {shown.prompt}
+              </Text>
+              {graphOf(shown, runId => go({ tab: 'graph', traceId: shown.id, spanId: runId }))}
+            </Box>
+          ) : (
+            <Text dimColor>Henüz iş yok. Bir istek yazınca burada node olarak görünür.</Text>
           )}
         </Box>
       )

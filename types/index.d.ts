@@ -40,12 +40,14 @@ export type Trace = {
   spans: Span[]
 }
 
-export type Tab = 'overview' | 'traces' | 'models' | 'tools'
+export type Tab = 'overview' | 'graph' | 'traces' | 'models' | 'tools'
 
 export type View = {
   tab: Tab
   traceId?: string
   spanId?: string
+  /** The trace the Graf tab shows; absent, the latest. */
+  graphId?: string
 }
 
 export type ProjectInfo = {
